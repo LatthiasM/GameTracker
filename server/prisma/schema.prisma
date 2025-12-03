@@ -1,0 +1,118 @@
+// server/prisma/schema.prisma
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// --- 1. UTILISATEURS ---
+model User {
+  id        String   @id @default(uuid()) // ID unique (ex: "550e8400-e29b...")
+  email     String   @unique
+  username  String   @unique
+  password  String   // Sera hashé (crypté)
+  avatarUrl String?
+  createdAt DateTime @default(now())
+  
+  // Relations
+  library        UserGame[]        // Sa collection de jeux
+  mains          UserCharacter[]   // Ses "Mains" (personnages préférés)
+  scheduleEvents ScheduleEvent[]   // Son emploi du temps
+}
+
+// --- 2. JEUX (Données globales venant de IGDB) ---
+model Game {
+  id            Int      @id // On utilisera l'ID officiel de IGDB
+  title         String
+  coverUrl      String?
+  platform      String?  // Ex: "Multi", "PC", "Switch"
+  timeToBeatMain Int?    // Temps moyen histoire (en minutes)
+  
+  // Relations
+  usersWhoOwn   UserGame[]
+  characters    Character[] // Liste des persos du jeu (ex: LoL -> Jinx, Yasuo...)
+}
+
+// --- 3. BIBLIOTHEQUE (Lien User <-> Game) ---
+model UserGame {
+  id        String   @id @default(uuid())
+  
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  
+  gameId    Int
+  game      Game     @relation(fields: [gameId], references: [id])
+
+  status    GameStatus @default(BACKLOG) // Backlog, En cours, Fini...
+  playTime  Int        @default(0)       // Temps joué en minutes
+  rating    Int?       // Note sur 100
+  isFavorite Boolean   @default(false)
+
+  updatedAt DateTime   @updatedAt
+
+  @@unique([userId, gameId]) // Un user ne peut pas avoir 2 fois le même jeu dans sa liste
+}
+
+// --- 4. PERSONNAGES (Data globale) ---
+model Character {
+  id        Int      @id @default(autoincrement())
+  name      String
+  role      String?  // Ex: "Tank", "DPS", "Jungler"
+  imageUrl  String?
+  
+  gameId    Int
+  game      Game     @relation(fields: [gameId], references: [id])
+
+  usersWhoMain UserCharacter[]
+}
+
+// --- 5. SUIVI DE PERSONNAGE (Le "Main") ---
+model UserCharacter {
+  id          String   @id @default(uuid())
+  
+  userId      String
+  user        User     @relation(fields: [userId], references: [id])
+  
+  characterId Int
+  character   Character @relation(fields: [characterId], references: [id])
+
+  isMain      Boolean   @default(true)
+  rank        String?   // Ex: "Gold IV", "Tekken God"
+  notes       String?   // Ex: "Combo bread & butter maîtrisé"
+  winRate     Float?    // Ex: 52.5
+
+  @@unique([userId, characterId])
+}
+
+// --- 6. PLANIFICATION (Scheduler) ---
+model ScheduleEvent {
+  id        String      @id @default(uuid())
+  
+  userId    String
+  user      User        @relation(fields: [userId], references: [id])
+
+  title     String      // Ex: "Session Ranked" ou "Histoire Chapitre 3"
+  startTime DateTime
+  endTime   DateTime
+  type      EventType   // STORY ou TRAINING
+  
+  isCompleted Boolean   @default(false)
+}
+
+// --- ENUMS (Choix multiples) ---
+enum GameStatus {
+  BACKLOG
+  PLAYING
+  COMPLETED
+  DROPPED
+  FULL_COMPLETED // Le fameux "Platiné"
+}
+
+enum EventType {
+  STORY     // Pour avancer un jeu solo
+  TRAINING  // Pour tryhard un jeu multi
+}
