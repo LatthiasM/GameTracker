@@ -1,5 +1,3 @@
-// server/prisma/schema.prisma
-
 generator client {
   provider = "prisma-client-js"
 }
@@ -11,108 +9,401 @@ datasource db {
 
 // --- 1. UTILISATEURS ---
 model User {
-  id        String   @id @default(uuid()) // ID unique (ex: "550e8400-e29b...")
+  id        String   @id @default(uuid())
   email     String   @unique
   username  String   @unique
-  password  String   // Sera hashé (crypté)
-  avatarUrl String?
+  password  String
+
+  // ─── Profil personnalisable (Phase A) ─────────────────────────────────────
+  displayName String?  // Nom affiché ; fallback = username si null
+  avatarUrl   String?  // Data URL base64 ou URL externe
+  bannerUrl   String?  // Image de fond du header profil
+  bio         String?  @db.VarChar(280)
+  accentColor String?  @db.VarChar(9)   // Hex \"#RRGGBB\" ou \"#RRGGBBAA\"
+  location    String?  @db.VarChar(80)
+  birthYear   Int?
+  isPublic    Boolean  @default(true)   // Si false, profil consultable seulement par soi
+  pinnedGameIds  String? // JSON: [12345, 67890, ...] max 6 — jeux épinglés
+  pinnedBadgeIds String? // JSON: ["easter_bug", "level_25", ...] max 5 — badges épinglés
+
+  // ─── Gamification (Phase B) ───────────────────────────────────────────────
+  xp    Int @default(0)
+  level Int @default(1)
+
+  // ─── Contacts sociaux (Phase E) ───────────────────────────────────────────
+  discordTag  String? @db.VarChar(100) // ex: "pseudo#1234" ou "pseudo" (nouveau format)
+  twitterUrl  String? @db.VarChar(100) // ex: "monpseudo"
+  twitchUrl   String? @db.VarChar(100)
+  steamUrl    String? @db.VarChar(100) // SteamID ou profil URL
+  psnId       String? @db.VarChar(50)
+  xboxGamertag String? @db.VarChar(50)
+
   createdAt DateTime @default(now())
-  
-  // Relations
-  library        UserGame[]        // Sa collection de jeux
-  mains          UserCharacter[]   // Ses "Mains" (personnages préférés)
-  scheduleEvents ScheduleEvent[]   // Son emploi du temps
+
+  library        UserGame[]
+  mains          UserCharacter[]
+  scheduleEvents ScheduleEvent[]
+  reviews        Review[]
+  badges         UserBadge[]
+
+  // ─── Social (Phase C) ─────────────────────────────────────────────────────
+  following      Follow[]       @relation("Follower")
+  followers      Follow[]       @relation("Following")
+  feedEvents     FeedEvent[]
+
+  // ─── Notifications (Phase B+) ─────────────────────────────────────────────
+  notifications  Notification[]
+
+  // ─── Listes custom (Phase D) ──────────────────────────────────────────────
+  gameLists      GameList[]
+
+  // ─── Likes (Phase D) ──────────────────────────────────────────────────────
+  likes          Like[]
+
+  // ─── Social avancé (Phase E) ──────────────────────────────────────────────
+  comments       ReviewComment[]
+  commentLikes   CommentLike[]
+  blocksGiven    Block[]   @relation("Blocker")
+  blocksReceived Block[]   @relation("Blocked")
+  reports        Report[]  @relation("Reporter")
+  gameTags       GameTag[]
 }
 
-// --- 2. JEUX (Données globales venant de IGDB) ---
+// --- 1b. BADGES UTILISATEUR ---
+model UserBadge {
+  id       String   @id @default(uuid())
+
+  userId   String
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  badgeId  String   // identifiant du badge (ex: "first_game", "completer_10")
+  earnedAt DateTime @default(now())
+
+  @@unique([userId, badgeId])
+  @@index([userId])
+}
+
+// --- 2. JEUX ---
 model Game {
-  id            Int      @id // On utilisera l'ID officiel de IGDB
-  title         String
-  coverUrl      String?
-  platform      String?  // Ex: "Multi", "PC", "Switch"
-  timeToBeatMain Int?    // Temps moyen histoire (en minutes)
-  
-  // Relations
-  usersWhoOwn   UserGame[]
-  characters    Character[] // Liste des persos du jeu (ex: LoL -> Jinx, Yasuo...)
+  id                      Int      @id
+  title                   String
+  coverUrl                String?
+  platform                String?
+  summary                 String?
+  genres                  String?  // JSON: ["RPG","Action"]
+  developer               String?
+  publisher               String?
+  timeToBeatMain          Int?     // minutes
+  timeToBeatSides         Int?     // minutes
+  timeToBeatCompletionist Int?     // minutes
+  gameModes               String?  // ex: "Single player,Multiplayer,Co-operative"
+
+  usersWhoOwn UserGame[]
+  characters  Character[]
+  reviews     Review[]
+  listItems   GameListItem[]
 }
 
-// --- 3. BIBLIOTHEQUE (Lien User <-> Game) ---
-model UserGame {
-  id        String   @id @default(uuid())
-  
+// --- 11. LIKES (Phase D) ---
+model Like {
+  id        String    @id @default(uuid())
+
   userId    String
-  user      User     @relation(fields: [userId], references: [id])
-  
-  gameId    Int
-  game      Game     @relation(fields: [gameId], references: [id])
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  status    GameStatus @default(BACKLOG) // Backlog, En cours, Fini...
-  playTime  Int        @default(0)       // Temps joué en minutes
-  rating    Int?       // Note sur 100
-  isFavorite Boolean   @default(false)
+  // Cible polymorphique — exactement l'un des deux est renseigné
+  reviewId  String?
+  review    Review?   @relation(fields: [reviewId], references: [id], onDelete: Cascade)
 
-  updatedAt DateTime   @updatedAt
+  listId    String?
+  list      GameList? @relation(fields: [listId], references: [id], onDelete: Cascade)
 
-  @@unique([userId, gameId]) // Un user ne peut pas avoir 2 fois le même jeu dans sa liste
+  createdAt DateTime  @default(now())
+
+  @@unique([userId, reviewId])
+  @@unique([userId, listId])
+  @@index([reviewId])
+  @@index([listId])
 }
 
-// --- 4. PERSONNAGES (Data globale) ---
+// --- 3. BIBLIOTHEQUE ---
+model UserGame {
+  id     String @id @default(uuid())
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id])
+
+  gameId Int
+  game   Game   @relation(fields: [gameId], references: [id])
+
+  status     GameStatus @default(BACKLOG)
+  playTime   Int        @default(0)   // minutes
+  rating     Int?       // 1-10
+  notes      String?
+  isFavorite Boolean    @default(false)
+  speedrunPB    Int?       // meilleur temps personnel en secondes (speedrun)
+  ownedPlatform String?    // ex: "PC", "PS5", "Switch"
+
+  addedAt   DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, gameId])
+  @@index([userId])
+  @@index([gameId])
+}
+
+// --- 4. REVIEWS ---
+model Review {
+  id     String @id @default(uuid())
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id])
+
+  gameId Int
+  game   Game   @relation(fields: [gameId], references: [id])
+
+  rating     Int      // 1-10
+  body       String?
+  hasSpoiler Boolean  @default(false)
+
+  likes        Like[]
+  commentCount Int      @default(0)
+  comments     ReviewComment[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, gameId])
+  @@index([userId])
+  @@index([gameId])
+}
+
+// --- 5. PERSONNAGES ---
 model Character {
-  id        Int      @id @default(autoincrement())
-  name      String
-  role      String?  // Ex: "Tank", "DPS", "Jungler"
-  imageUrl  String?
-  
-  gameId    Int
-  game      Game     @relation(fields: [gameId], references: [id])
+  id       Int     @id @default(autoincrement())
+  name     String
+  role     String?
+  imageUrl String?
+
+  gameId Int
+  game   Game @relation(fields: [gameId], references: [id])
 
   usersWhoMain UserCharacter[]
 }
 
-// --- 5. SUIVI DE PERSONNAGE (Le "Main") ---
+// --- 6. SUIVI PERSONNAGE ---
 model UserCharacter {
-  id          String   @id @default(uuid())
-  
-  userId      String
-  user        User     @relation(fields: [userId], references: [id])
-  
+  id String @id @default(uuid())
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id])
+
   characterId Int
   character   Character @relation(fields: [characterId], references: [id])
 
-  isMain      Boolean   @default(true)
-  rank        String?   // Ex: "Gold IV", "Tekken God"
-  notes       String?   // Ex: "Combo bread & butter maîtrisé"
-  winRate     Float?    // Ex: 52.5
+  isMain  Boolean @default(true)
+  rank    String?
+  notes   String?
+  winRate Float?
 
   @@unique([userId, characterId])
 }
 
-// --- 6. PLANIFICATION (Scheduler) ---
+// --- 7. PLANIFICATION ---
 model ScheduleEvent {
-  id        String      @id @default(uuid())
-  
-  userId    String
-  user      User        @relation(fields: [userId], references: [id])
+  id String @id @default(uuid())
 
-  title     String      // Ex: "Session Ranked" ou "Histoire Chapitre 3"
+  userId String
+  user   User   @relation(fields: [userId], references: [id])
+
+  title     String
   startTime DateTime
   endTime   DateTime
-  type      EventType   // STORY ou TRAINING
-  
-  isCompleted Boolean   @default(false)
+  type      EventType
+
+  isCompleted Boolean @default(false)
 }
 
-// --- ENUMS (Choix multiples) ---
+// --- 8. NOTIFICATIONS ---
+model Notification {
+  id        String   @id @default(uuid())
+
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  type      String   // "LEVEL_UP" | "BADGE_EARNED" | "NEW_FOLLOWER"
+  payload   String   // JSON : { level } ou { badgeId, label, icon } ou { username, displayName, avatarUrl }
+  read      Boolean  @default(false)
+
+  createdAt DateTime @default(now())
+
+  @@index([userId, read])
+  @@index([userId, createdAt(sort: Desc)])
+}
+
+// --- 9. SOCIAL — FOLLOWS ---
+model Follow {
+  id          String   @id @default(uuid())
+
+  followerId  String
+  follower    User     @relation("Follower",  fields: [followerId],  references: [id], onDelete: Cascade)
+
+  followingId String
+  following   User     @relation("Following", fields: [followingId], references: [id], onDelete: Cascade)
+
+  createdAt   DateTime @default(now())
+
+  @@unique([followerId, followingId])
+  @@index([followerId])
+  @@index([followingId])
+}
+
+// --- 9. SOCIAL — FEED D'ACTIVITÉ ---
+model FeedEvent {
+  id        String        @id @default(uuid())
+
+  userId    String
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  type      FeedEventType
+  gameId    Int?          // jeu concerné (nullable pour les events profil/badge)
+  gameTitle String?       // dénormalisé pour éviter la jointure au read
+  coverUrl  String?       // couverture dénormalisée
+  payload   String?       // JSON libre : { status, rating, badgeId, ... }
+
+  createdAt DateTime      @default(now())
+
+  @@index([userId, createdAt(sort: Desc)])
+}
+
+// --- ENUMS ---
 enum GameStatus {
+  WISHLIST
   BACKLOG
   PLAYING
   COMPLETED
   DROPPED
-  FULL_COMPLETED // Le fameux "Platiné"
+  FULL_COMPLETED
 }
 
 enum EventType {
-  STORY     // Pour avancer un jeu solo
-  TRAINING  // Pour tryhard un jeu multi
+  STORY
+  TRAINING
+}
+
+enum FeedEventType {
+  GAME_ADDED       // Jeu ajouté à la bibliothèque
+  STATUS_CHANGED   // Statut modifié (ex: COMPLETED)
+  GAME_RATED       // Note attribuée
+  BADGE_EARNED     // Badge débloqué
+  LIST_CREATED     // Liste custom créée/publiée
+}
+
+// --- 12. COMMENTAIRES (Phase E) ---
+
+model ReviewComment {
+  id        String          @id @default(uuid())
+  reviewId  String
+  review    Review          @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  body      String          @db.VarChar(500)
+  parentId  String?
+  parent    ReviewComment?  @relation("CommentReplies", fields: [parentId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  replies   ReviewComment[] @relation("CommentReplies")
+  likeCount Int             @default(0)
+  likes     CommentLike[]
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+
+  @@index([reviewId, createdAt])
+  @@index([parentId])
+}
+
+model CommentLike {
+  id        String        @id @default(uuid())
+  userId    String
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  commentId String
+  comment   ReviewComment @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  createdAt DateTime      @default(now())
+
+  @@unique([userId, commentId])
+  @@index([commentId])
+}
+
+// --- 13. BLOCAGE & SIGNALEMENT (Phase E) ---
+
+model Block {
+  id        String   @id @default(uuid())
+  blockerId String
+  blocker   User     @relation("Blocker", fields: [blockerId], references: [id], onDelete: Cascade)
+  blockedId String
+  blocked   User     @relation("Blocked", fields: [blockedId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([blockerId, blockedId])
+  @@index([blockerId])
+}
+
+model Report {
+  id         String   @id @default(uuid())
+  reporterId String
+  reporter   User     @relation("Reporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  targetType String   // "REVIEW" | "COMMENT" | "USER"
+  targetId   String
+  reason     String   @db.VarChar(280)
+  resolved   Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  @@index([resolved, createdAt])
+}
+
+// --- 10. LISTES CUSTOM (Phase D) ---
+model GameList {
+  id          String         @id @default(uuid())
+  userId      String
+  user        User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title       String         @db.VarChar(100)
+  description String?        @db.VarChar(500)
+  isPublic    Boolean        @default(true)
+  slug        String         // URL-friendly, unique par user
+  items       GameListItem[]
+  likes       Like[]
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  @@unique([userId, slug])
+  @@index([userId])
+}
+
+// --- 14. TAGS COMMUNAUTAIRES (Phase E) ---
+// Un tag = mot-clé libre posé par un utilisateur sur un jeu (ex: "dark fantasy", "co-op canapé")
+// Un user ne peut poser qu'une fois le même tag sur le même jeu.
+
+model GameTag {
+  id        String   @id @default(uuid())
+  gameId    Int
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tag       String   @db.VarChar(40)  // tag normalisé en lowercase, max 40 chars
+  createdAt DateTime @default(now())
+
+  @@unique([gameId, userId, tag])
+  @@index([gameId])
+  @@index([tag])
+}
+
+model GameListItem {
+  id      String   @id @default(uuid())
+  listId  String
+  list    GameList @relation(fields: [listId], references: [id], onDelete: Cascade)
+  gameId  Int
+  game    Game     @relation(fields: [gameId], references: [id])
+  note    String?  @db.VarChar(280)
+  order   Int      @default(0)
+  addedAt DateTime @default(now())
+
+  @@unique([listId, gameId])
+  @@index([listId])
 }

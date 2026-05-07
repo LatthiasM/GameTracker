@@ -1,26 +1,219 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+/* ── NEON GALAXY — palette de base ──────────────────────────────────────────
+   On remplace les valeurs compilées de Tailwind par les couleurs Neon Galaxy.
+   Les thèmes (html[data-theme="..."]) ont une spécificité plus haute et
+   écrasent ces valeurs. C'est intentionnel.
+   ─────────────────────────────────────────────────────────────────────────── */
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+/* Backgrounds profonds */
+.bg-slate-950                   { background-color: #030810 !important; }
+.bg-slate-900                   { background-color: #080d17 !important; }
+.bg-slate-900\/95               { background-color: rgba(8, 13, 23, 0.95) !important; }
+.bg-slate-900\/98               { background-color: rgba(8, 13, 23, 0.98) !important; }
+.bg-slate-800                   { background-color: #0d1526 !important; }
+.bg-slate-800\/60               { background-color: rgba(13, 21, 38, 0.60) !important; }
+.bg-slate-700                   { background-color: #142038 !important; }
+.bg-slate-700\/40               { background-color: rgba(20, 32, 56, 0.40) !important; }
+.bg-slate-700\/60               { background-color: rgba(20, 32, 56, 0.60) !important; }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
+/* Borders */
+.border-slate-700               { border-color: #1e2d4a !important; }
+.border-slate-700\/60           { border-color: rgba(30, 45, 74, 0.60) !important; }
+.border-slate-600               { border-color: #253756 !important; }
 
+/* Fond du body (valeur Tailwind overridée) */
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background-color: #080d17;
+  color: #f1f5f9;
+  font-family: inherit;
 }
+
+/* ── Scrollbar custom (Webkit + Firefox) ─────────────────────────────────── */
+:root {
+  scrollbar-width: thin;
+  scrollbar-color: #7c3aed #0d1526;
+}
+::-webkit-scrollbar        { width: 6px; height: 6px; }
+::-webkit-scrollbar-track  { background: #0d1526; }
+::-webkit-scrollbar-thumb  { background: #7c3aed; border-radius: 99px; }
+::-webkit-scrollbar-thumb:hover { background: #9d5cf6; }
+
+/* Scrollbar pour les sections horizontales (GameTile rows) */
+.hide-scrollbar {
+  scrollbar-width: none;
+}
+.hide-scrollbar::-webkit-scrollbar { display: none; }
+
+/* ── Effets glow / shimmer ───────────────────────────────────────────────── */
+
+/* Glow violet sur hover pour les cartes interactives */
+.card-hover {
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+.card-hover:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 0 0 1px rgba(124, 58, 237, 0.4),
+              0 8px 32px rgba(124, 58, 237, 0.15);
+}
+
+/* Glow cyan */
+.glow-cyan {
+  box-shadow: 0 0 18px rgba(6, 182, 212, 0.35);
+}
+/* Glow violet */
+.glow-violet {
+  box-shadow: 0 0 18px rgba(124, 58, 237, 0.4);
+}
+
+/* Badge / pill animé */
+@keyframes pulse-badge {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0.7; }
+}
+.badge-pulse { animation: pulse-badge 2.4s ease-in-out infinite; }
+
+/* Gradient border trick (pseudo-element) */
+.gradient-border {
+  position: relative;
+}
+.gradient-border::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(135deg, #7c3aed 0%, #06b6d4 100%);
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+/* ── Skeleton shimmer ────────────────────────────────────────────────────── */
+@keyframes shimmer {
+  0%   { background-position: -400px 0; }
+  100% { background-position:  400px 0; }
+}
+.skeleton {
+  background: linear-gradient(90deg, #0d1526 25%, #142038 50%, #0d1526 75%);
+  background-size: 800px 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+
+/* ── Hover lift pour les cartes jeux (CSS pur — zéro JS) ────────────────── */
+/* Scale + translateY uniquement : évite le clipping overflow des containers */
+
+.game-tile {
+  transition: transform 0.22s cubic-bezier(0.34, 1.3, 0.64, 1),
+              box-shadow  0.22s ease;
+  will-change: transform;
+}
+.game-tile:hover {
+  transform: scale(1.08) translateY(-6px);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55),
+              0 0 0 1px rgba(124, 58, 237, 0.35);
+  z-index: 10;
+  position: relative;
+}
+
+/* Version bibliothèque — zoom fort pour tester */
+.game-tile-lib {
+  transition: transform 0.25s cubic-bezier(0.34, 1.2, 0.64, 1),
+              box-shadow 0.25s ease;
+  will-change: transform;
+  position: relative;
+}
+.game-tile-lib:hover {
+  transform: scale(1.5);
+  box-shadow: 0 20px 52px rgba(0, 0, 0, 0.65),
+              0 0 0 2px rgba(124, 58, 237, 0.45);
+  z-index: 20;
+}
+
+/* Rangées de cartes — padding vertical pour que le hover ne soit pas coupé */
+/* overflow-x:auto force overflow-y:auto en CSS, mais le padding inclut l'espace de débordement */
+/* translateY(-6px) + scale(1.08) ≈ 14px top, 8px bottom */
+.tile-row {
+  padding-top: 14px;
+  padding-bottom: 10px;
+}
+
+/* ── Animations effets statuts cartes ────────────────────────────────────── */
+
+/* Shimmer doré FULL_COMPLETED */
+@keyframes shimmer-gold {
+  0%   { transform: translateX(-100%) skewX(-12deg); }
+  100% { transform: translateX(300%)  skewX(-12deg); }
+}
+.shimmer-gold {
+  animation: shimmer-gold 3s ease-in-out infinite;
+  background: linear-gradient(105deg, transparent 35%, rgba(245,158,11,0.20) 50%, transparent 65%);
+}
+
+/* Pulse ring PLAYING */
+@keyframes pulse-ring {
+  0%, 100% { opacity: 0.5; transform: scale(1); }
+  50%       { opacity: 0.9; transform: scale(1.01); }
+}
+.playing-ring {
+  animation: pulse-ring 2s ease-in-out infinite;
+  box-shadow: 0 0 0 2px rgba(59,130,246,0.5), 0 0 14px rgba(59,130,246,0.3);
+}
+
+/* ── THÈMES ──────────────────────────────────────────────────────────────────
+   Tailwind v4 inline les valeurs de couleurs au build → on ne peut pas
+   surcharger les variables CSS à runtime. On utilise !important sur les
+   classes Tailwind directement, avec le data-theme en préfixe pour garder
+   la spécificité supérieure aux règles du bloc Neon Galaxy ci-dessus.
+   ─────────────────────────────────────────────────────────────────────────── */
+
+/* ⚫ AMOLED — noir pur, économie de batterie OLED */
+html[data-theme="amoled"] .bg-slate-900,
+html[data-theme="amoled"] .bg-slate-950     { background-color: #000000 !important; }
+html[data-theme="amoled"] .bg-slate-900\/95 { background-color: rgb(0 0 0 / 0.95) !important; }
+html[data-theme="amoled"] .bg-slate-900\/98 { background-color: rgb(0 0 0 / 0.98) !important; }
+html[data-theme="amoled"] .bg-slate-800     { background-color: #0a0a0a !important; }
+html[data-theme="amoled"] .bg-slate-800\/60 { background-color: rgb(10 10 10 / 0.6) !important; }
+html[data-theme="amoled"] .bg-slate-700     { background-color: #141414 !important; }
+html[data-theme="amoled"] .bg-slate-700\/60 { background-color: rgb(20 20 20 / 0.6) !important; }
+html[data-theme="amoled"] .border-slate-700,
+html[data-theme="amoled"] .border-slate-700\/60 { border-color: rgb(20 20 20 / 0.6) !important; }
+html[data-theme="amoled"] .border-slate-600 { border-color: #1c1c1c !important; }
+
+/* 🌊 NAVY — bleu profond */
+html[data-theme="navy"] .bg-slate-900,
+html[data-theme="navy"] .bg-slate-950       { background-color: #020c1b !important; }
+html[data-theme="navy"] .bg-slate-900\/95   { background-color: rgb(2 12 27 / 0.95) !important; }
+html[data-theme="navy"] .bg-slate-900\/98   { background-color: rgb(2 12 27 / 0.98) !important; }
+html[data-theme="navy"] .bg-slate-800       { background-color: #071629 !important; }
+html[data-theme="navy"] .bg-slate-800\/60   { background-color: rgb(7 22 41 / 0.6) !important; }
+html[data-theme="navy"] .bg-slate-700       { background-color: #0d2040 !important; }
+html[data-theme="navy"] .bg-slate-700\/60   { background-color: rgb(13 32 64 / 0.6) !important; }
+html[data-theme="navy"] .border-slate-700,
+html[data-theme="navy"] .border-slate-700\/60 { border-color: rgb(13 32 64 / 0.6) !important; }
+html[data-theme="navy"] .border-slate-600   { border-color: #142d54 !important; }
+
+/* 🔮 CYBER — violet dark, ambiance cyberpunk */
+html[data-theme="cyber"] .bg-slate-900,
+html[data-theme="cyber"] .bg-slate-950      { background-color: #0d0015 !important; }
+html[data-theme="cyber"] .bg-slate-900\/95  { background-color: rgb(13 0 21 / 0.95) !important; }
+html[data-theme="cyber"] .bg-slate-900\/98  { background-color: rgb(13 0 21 / 0.98) !important; }
+html[data-theme="cyber"] .bg-slate-800      { background-color: #160022 !important; }
+html[data-theme="cyber"] .bg-slate-800\/60  { background-color: rgb(22 0 34 / 0.6) !important; }
+html[data-theme="cyber"] .bg-slate-700      { background-color: #220035 !important; }
+html[data-theme="cyber"] .bg-slate-700\/60  { background-color: rgb(34 0 53 / 0.6) !important; }
+html[data-theme="cyber"] .border-slate-700,
+html[data-theme="cyber"] .border-slate-700\/60 { border-color: rgb(34 0 53 / 0.6) !important; }
+html[data-theme="cyber"] .border-slate-600  { border-color: #2d0047 !important; }
+/* Cyber : accentuation bleue → violette */
+html[data-theme="cyber"] .border-blue-500            { border-color: #bf5af2 !important; }
+html[data-theme="cyber"] .border-blue-500\/30        { border-color: rgb(191 90 242 / 0.3) !important; }
+html[data-theme="cyber"] .text-blue-400              { color: #bf5af2 !important; }
+html[data-theme="cyber"] .text-blue-300              { color: #d4a1f7 !important; }
+html[data-theme="cyber"] .bg-blue-600                { background-color: #7200b8 !important; }
+html[data-theme="cyber"] .bg-blue-600\/70            { background-color: rgb(114 0 184 / 0.7) !important; }
+html[data-theme="cyber"] .bg-blue-500\/10            { background-color: rgb(191 90 242 / 0.1) !important; }
+html[data-theme="cyber"] .hover\:bg-blue-500:hover   { background-color: #9000e0 !important; }
+html[data-theme="cyber"] .shadow-blue-600\/20        { --tw-shadow-color: rgb(114 0 184 / 0.2) !important; }
