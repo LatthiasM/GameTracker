@@ -1,10 +1,12 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { usersApi, getUser, formatMinutes, STATUS_LABELS, STATUS_COLORS } from '@/lib/api';
+import { useCountUp } from '@/hooks/useCountUp';
+import { useStaggerReveal } from '@/hooks/useStaggerReveal';
 
 // ── Chargement sans SSR pour éviter le crash Recharts (needs DOM dimensions) ─
 const ActivityChart = dynamic(() => import('./charts/ActivityChart'), {
@@ -85,6 +87,81 @@ interface ProfileData {
 }
 
 const DEFAULT_ACCENT = '#7c3aed'; // violet
+
+/** Carte stat animée — démarre le compteur dès que la carte entre dans le viewport. */
+function StatCard({
+  label, rawValue, color, icon, formatFn,
+}: {
+  label:     string;
+  rawValue:  number;
+  color:     string;
+  icon:      string;
+  /** Formatteur affiché pendant ET après l'animation (ex: formatMinutes). */
+  formatFn?: (n: number) => string;
+}) {
+  const cardRef = useRef<HTMLDivElement>(null);
+  const [inView, setInView] = useState(false);
+
+  useEffect(() => {
+    const el = cardRef.current;
+    if (!el) return;
+    const io = new IntersectionObserver(
+      ([entry]) => { if (entry.isIntersecting) { setInView(true); io.disconnect(); } },
+      { threshold: 0.4 },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
+  const display = useCountUp(rawValue, {
+    duration: 1500,
+    delay:    200,
+    enabled:  inView,
+    format:   formatFn,
+  });
+
+  return (
+    <div ref={cardRef} className="bg-slate-800 border border-slate-700 rounded-xl p-4 text-center">
+      <p className="text-2xl mb-1">{icon}</p>
+      <p className={`text-2xl font-bold ${color} tabular-nums`}>{display}</p>
+      <p className="text-xs text-gray-500 mt-1">{label}</p>
+    </div>
+  );
+}
+
+/** Barre XP animée — s'étend de 0 → pct% au montage. */
+function XPBar({ pct, accent }: { pct: number; accent: string }) {
+  const barRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const el = barRef.current;
+    if (!el) return;
+    import('animejs').then(({ animate }) => {
+      animate(el, {
+        width  : [`0%`, `${pct}%`],
+        opacity: [0.4, 1],
+        duration: 1100,
+        ease   : 'outExpo',
+        delay  : 200,
+      });
+    });
+  }, [pct]); // eslint-disable-line
+
+  return (
+    <div className="h-3 bg-slate-700 rounded-full overflow-hidden">
+      <div
+        ref={barRef}
+        style={{
+          height    : '100%',
+          width     : '0%',
+          borderRadius: '9999px',
+          background: `linear-gradient(90deg, ${accent}, ${accent}cc)`,
+          boxShadow : `0 0 12px ${accent}88`,
+        }}
+      />
+    </div>
+  );
+}
 
 /** Helper : renvoie la version affichable d'une coverUrl (gère les // IGDB). */
 function coverSrc(url: string | null | undefined): string | null {
@@ -192,7 +269,7 @@ export default function ProfilePage() {
                 <span style={{ color: accent }}>🏅</span> Mon Top {profile.pinnedGames.length}
                 <span className="text-gray-600 font-normal normal-case tracking-normal">— par ordre de préférence</span>
               </h2>
-              <div className="flex gap-3 overflow-x-auto pb-2" style={{ scrollbarWidth: 'none' }}>
+              <div className="flex gap-3 overflow-x-auto pb-2 pt-3 pl-2" style={{ scrollbarWidth: 'none' }}>
                 {profile.pinnedGames.map((g, idx) => (
                   <Link key={g.id} href={`/games/${g.id}`}
                     className="flex-shrink-0 w-28 group relative">
@@ -218,21 +295,16 @@ export default function ProfilePage() {
 
       <div className="max-w-7xl mx-auto px-6 py-8 space-y-6">
 
-        {/* ── 5 stat cards ──────────────────────────────────────────────────── */}
+        {/* ── 5 stat cards animées ──────────────────────────────────────────── */}
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
-          {[
-            { label: 'Jeux', value: stats.totalGames, color: 'text-blue-400', icon: '🎮' },
-            { label: 'Temps joué', value: formatMinutes(stats.totalPlayTime), color: 'text-green-400', icon: '⏱️' },
-            { label: 'Terminés', value: stats.completedCount, color: 'text-yellow-400', icon: '🏆' },
-            { label: 'Note moy.', value: stats.averageRating ? `${stats.averageRating}/10` : '—', color: 'text-purple-400', icon: '⭐' },
-            { label: 'Complétion', value: stats.completionRate != null ? `${stats.completionRate}%` : '—', color: 'text-emerald-400', icon: '📈' },
-          ].map((s) => (
-            <div key={s.label} className="bg-slate-800 border border-slate-700 rounded-xl p-4 text-center">
-              <p className="text-2xl mb-1">{s.icon}</p>
-              <p className={`text-2xl font-bold ${s.color}`}>{s.value}</p>
-              <p className="text-xs text-gray-500 mt-1">{s.label}</p>
-            </div>
-          ))}
+          <StatCard label="Jeux"       rawValue={stats.totalGames}     color="text-blue-400"    icon="🎮" />
+          <StatCard label="Temps joué" rawValue={stats.totalPlayTime}  color="text-green-400"   icon="⏱️"
+            formatFn={(n) => formatMinutes(Math.round(n))} />
+          <StatCard label="Terminés"   rawValue={stats.completedCount} color="text-yellow-400"  icon="🏆" />
+          <StatCard label="Note moy."  rawValue={stats.averageRating ?? 0} color="text-purple-400" icon="⭐"
+            formatFn={(n) => n < 0.05 ? '—' : `${n.toFixed(1)}/10`} />
+          <StatCard label="Complétion" rawValue={stats.completionRate ?? 0} color="text-emerald-400" icon="📈"
+            formatFn={(n) => n < 0.5 ? '—' : `${Math.round(n)}%`} />
         </div>
 
         {/* ── XP & Niveau ───────────────────────────────────────────────────── */}
@@ -255,15 +327,11 @@ export default function ProfilePage() {
                 <p className="text-gray-600">Prochain niveau dans {profile.xpInfo.xpToNextLevel} XP</p>
               </div>
             </div>
-            {/* Barre de progression */}
-            <div className="h-3 bg-slate-700 rounded-full overflow-hidden">
-              <div className="h-full rounded-full transition-all duration-700"
-                style={{
-                  width: `${Math.round((profile.xpInfo.xpInCurrentLevel / profile.xpInfo.xpPerLevel) * 100)}%`,
-                  background: `linear-gradient(90deg, ${accent}, ${accent}cc)`,
-                  boxShadow: `0 0 12px ${accent}88`,
-                }} />
-            </div>
+            {/* Barre de progression XP — animée au montage */}
+            <XPBar
+              pct={Math.round((profile.xpInfo.xpInCurrentLevel / profile.xpInfo.xpPerLevel) * 100)}
+              accent={accent}
+            />
           </div>
         )}
 

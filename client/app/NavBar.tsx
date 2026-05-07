@@ -67,10 +67,13 @@ function ThemePicker() {
     <div ref={ref} className="relative">
       <button
         onClick={() => setOpen((v) => !v)}
-        className="flex items-center gap-1.5 text-sm text-gray-400 hover:text-white hover:bg-slate-700 px-2.5 py-1.5 rounded-lg transition-all"
-        title="Changer le thème"
+        title={`Thème : ${current.label}`}
+        className={`flex items-center gap-1.5 px-2 py-1.5 rounded-lg transition-all text-gray-400 hover:text-white hover:bg-white/5 ${open ? 'bg-white/5 text-white' : ''}`}
       >
-        <span className="text-base leading-none">{current.emoji}</span>
+        {/* Palette SVG icon */}
+        <svg viewBox="0 0 20 20" fill="currentColor" className="w-4 h-4">
+          <path fillRule="evenodd" d="M4 2a2 2 0 00-2 2v11a3 3 0 106 0V4a2 2 0 00-2-2H4zm1 14a1 1 0 100-2 1 1 0 000 2zm5-1.757l4.9-4.9a2 2 0 000-2.828L13.485 5.1a2 2 0 00-2.828 0L10 5.757v8.486zM16 18H9.071l6-6H16a2 2 0 012 2v2a2 2 0 01-2 2z" clipRule="evenodd" />
+        </svg>
         <svg viewBox="0 0 10 6" fill="none" stroke="currentColor" strokeWidth="1.5"
           className={`w-2.5 h-2.5 transition-transform hidden sm:block ${open ? 'rotate-180' : ''}`}>
           <path d="M1 1l4 4 4-4"/>
@@ -109,14 +112,14 @@ type NavLink = {
   label: string;
   desc: string;
   icon: string;
-  exact?: boolean;        // match exact plutôt que startsWith
+  exact?: boolean;
   badge?: React.ReactNode;
 };
 
 type NavGroupDef = {
   key: string;
   label: string;
-  color: string;          // couleur accentuation du header dropdown
+  color: string;
   links: NavLink[];
 };
 
@@ -138,7 +141,6 @@ function NavGroupDropdown({
   const openMenu  = () => { clearTimeout(timer.current); setOpen(true); };
   const closeMenu = (delay = 120) => { timer.current = setTimeout(() => setOpen(false), delay); };
 
-  // Ferme sur click extérieur (touch/tablet)
   useEffect(() => {
     if (!open) return;
     const handler = (e: MouseEvent) => {
@@ -155,10 +157,9 @@ function NavGroupDropdown({
       onMouseEnter={openMenu}
       onMouseLeave={() => closeMenu()}
     >
-      {/* Trigger */}
       <button
         onClick={() => setOpen((v) => !v)}
-        className={`flex items-center gap-1 text-sm px-3 py-1.5 rounded-lg transition-all font-medium ${
+        className={`flex items-center gap-1 text-sm px-2.5 py-1.5 rounded-lg transition-all font-medium ${
           isActive
             ? 'text-white bg-white/8 border border-white/10'
             : 'text-gray-400 hover:text-white hover:bg-white/5'
@@ -171,7 +172,6 @@ function NavGroupDropdown({
         </svg>
       </button>
 
-      {/* Dropdown */}
       {open && (
         <div
           className="absolute left-0 top-full mt-1.5 z-50 min-w-[220px] overflow-hidden rounded-xl border border-slate-700 shadow-2xl shadow-black/70"
@@ -179,7 +179,6 @@ function NavGroupDropdown({
           onMouseEnter={openMenu}
           onMouseLeave={() => closeMenu()}
         >
-          {/* Header couleur du groupe */}
           <div className="px-3 py-2 border-b border-slate-700/60"
             style={{ background: `linear-gradient(135deg, ${group.color}18, transparent)` }}>
             <span className="text-[10px] font-bold uppercase tracking-widest" style={{ color: group.color }}>
@@ -187,7 +186,6 @@ function NavGroupDropdown({
             </span>
           </div>
 
-          {/* Liens */}
           <div className="py-1.5">
             {group.links.map((link) => {
               const active = link.exact
@@ -236,6 +234,38 @@ export default function NavBar() {
   const [menuOpen, setMenuOpen]       = useState(false);
   const [playingCount, setPlayingCount] = useState<number | null>(null);
 
+  // ── Hide on scroll down, show on scroll up ───────────────────────────────
+  const [hidden, setHidden] = useState(false);
+  const lastScrollY = useRef(0);
+
+  useEffect(() => {
+    const onScroll = () => {
+      const currentY = window.scrollY;
+      const delta = currentY - lastScrollY.current;
+
+      if (currentY < 80) {
+        // Toujours visible proche du haut
+        setHidden(false);
+      } else if (delta > 6) {
+        // Scroll vers le bas → masquer
+        setHidden(true);
+      } else if (delta < -6) {
+        // Scroll vers le haut → afficher
+        setHidden(false);
+      }
+
+      lastScrollY.current = currentY;
+    };
+
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  // Ferme menu mobile quand hidden
+  useEffect(() => {
+    if (hidden) setMenuOpen(false);
+  }, [hidden]);
+
   useEffect(() => {
     const u = getUser();
     setUser(u);
@@ -265,14 +295,13 @@ export default function NavBar() {
     router.push('/login');
   };
 
-  // Badge "En jeu" pour Bibliothèque
   const playingBadge = (playingCount != null && playingCount > 0) ? (
     <span className="bg-violet-600 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full leading-none badge-pulse">
       {playingCount}
     </span>
   ) : null;
 
-  // ── Définition des groupes (auth-gated côté render) ──────────────────────
+  // ── Groupes de navigation ─────────────────────────────────────────────────
 
   const collectionGroup: NavGroupDef = {
     key: 'collection',
@@ -306,17 +335,20 @@ export default function NavBar() {
     ],
   };
 
-  // Active group detection
   const isCollectionActive = pathname.startsWith('/library') || pathname.startsWith('/lists') || pathname.startsWith('/trophies');
   const isDiscoveryActive  = pathname.startsWith('/feed/trending') || pathname.startsWith('/lists/explore');
   const isSocialActive     = (pathname.startsWith('/feed') && !pathname.startsWith('/feed/trending')) || pathname.startsWith('/players');
 
   return (
-    <nav className="bg-slate-900/95 backdrop-blur border-b border-slate-700/60 sticky top-0 z-50"
-      style={{ boxShadow: '0 1px 0 rgba(124,58,237,0.12), 0 4px 20px rgba(0,0,0,0.5)' }}
+    <nav
+      className="bg-slate-900/95 backdrop-blur border-b border-slate-700/60 sticky top-0 z-50 transition-transform duration-300"
+      style={{
+        boxShadow: '0 1px 0 rgba(124,58,237,0.12), 0 4px 20px rgba(0,0,0,0.5)',
+        transform: hidden ? 'translateY(-100%)' : 'translateY(0)',
+      }}
     >
       {/* ── Main bar ── */}
-      <div className="px-4 sm:px-6 py-3 flex items-center gap-4">
+      <div className="px-4 sm:px-6 py-2 flex items-center gap-3">
 
         {/* Logo */}
         <Link
@@ -324,9 +356,9 @@ export default function NavBar() {
           onClick={clearSearch}
           className="flex items-center gap-2 flex-shrink-0 group"
         >
-          <span className="w-8 h-8 flex items-center justify-center rounded-lg bg-violet-600/20 border border-violet-500/30 group-hover:bg-violet-600/30 transition-colors"
-            style={{ boxShadow: '0 0 12px rgba(124,58,237,0.3)' }}>
-            <svg viewBox="0 0 24 24" fill="none" className="w-4 h-4 text-violet-400" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <span className="w-7 h-7 flex items-center justify-center rounded-lg bg-violet-600/20 border border-violet-500/30 group-hover:bg-violet-600/30 transition-colors"
+            style={{ boxShadow: '0 0 10px rgba(124,58,237,0.25)' }}>
+            <svg viewBox="0 0 24 24" fill="none" className="w-3.5 h-3.5 text-violet-400" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <rect x="2" y="6" width="20" height="12" rx="5"/>
               <path d="M7 12h4M9 10v4"/>
               <circle cx="16" cy="11" r=".8" fill="currentColor" stroke="none"/>
@@ -334,7 +366,7 @@ export default function NavBar() {
             </svg>
           </span>
           <span className="flex flex-col items-start">
-            <span className="text-[17px] font-black tracking-tight leading-none bg-gradient-to-r from-violet-400 via-cyan-300 to-violet-400 bg-clip-text text-transparent">
+            <span className="text-base font-black tracking-tight leading-none bg-gradient-to-r from-violet-400 via-cyan-300 to-violet-400 bg-clip-text text-transparent">
               B.U.G
             </span>
             <span className="text-[8px] text-gray-500 tracking-[0.12em] uppercase leading-none mt-0.5 hidden sm:block">
@@ -344,12 +376,12 @@ export default function NavBar() {
         </Link>
 
         {/* Desktop nav */}
-        <div className="hidden sm:flex items-center gap-0.5 ml-4">
-          {/* Accueil — lien direct */}
+        <div className="hidden sm:flex items-center gap-0.5 ml-3">
+          {/* Accueil */}
           <Link
             href="/"
             onClick={clearSearch}
-            className={`text-sm px-3 py-1.5 rounded-lg transition-all font-medium ${
+            className={`text-sm px-2.5 py-1.5 rounded-lg transition-all font-medium ${
               pathname === '/'
                 ? 'text-white bg-white/8 border border-white/10'
                 : 'text-gray-400 hover:text-white hover:bg-white/5'
@@ -358,10 +390,8 @@ export default function NavBar() {
             Accueil
           </Link>
 
-          {/* Séparateur */}
           <span className="w-px h-4 bg-slate-700/60 mx-1" />
 
-          {/* Collection (auth) */}
           {user && (
             <NavGroupDropdown
               group={collectionGroup}
@@ -370,14 +400,12 @@ export default function NavBar() {
             />
           )}
 
-          {/* Découverte (public) */}
           <NavGroupDropdown
             group={discoveryGroup}
             isActive={isDiscoveryActive}
             pathname={pathname}
           />
 
-          {/* Social (auth) */}
           {user && (
             <NavGroupDropdown
               group={socialGroup}
@@ -390,43 +418,45 @@ export default function NavBar() {
         {/* Spacer */}
         <div className="flex-1" />
 
-        {/* Theme picker (desktop) */}
+        {/* Theme picker */}
         <div className="hidden sm:block">
           <ThemePicker />
         </div>
 
         {/* Desktop auth */}
-        <div className="hidden sm:flex items-center gap-2">
+        <div className="hidden sm:flex items-center gap-1.5">
           {user ? (
             <>
               <Link
                 href="/profile"
-                className="flex items-center gap-2 text-sm text-gray-300 hover:text-white hover:bg-slate-700 px-3 py-1.5 rounded-lg transition-all"
+                className="flex items-center gap-2 text-sm text-gray-300 hover:text-white hover:bg-slate-700/60 px-2.5 py-1.5 rounded-lg transition-all"
               >
-                <span className="w-6 h-6 rounded-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-xs font-bold flex-shrink-0">
+                <span className="w-5 h-5 rounded-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-[10px] font-bold flex-shrink-0">
                   {user.username[0].toUpperCase()}
                 </span>
-                <span>@{user.username}</span>
+                <span className="text-sm">@{user.username}</span>
               </Link>
               <button
                 onClick={logout}
-                className="text-sm text-gray-400 hover:text-white hover:bg-slate-700 px-3 py-1.5 rounded-lg transition-all"
+                className="text-sm text-gray-500 hover:text-red-400 hover:bg-red-900/20 px-2.5 py-1.5 rounded-lg transition-all"
               >
-                Déconnexion
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="w-4 h-4">
+                  <path d="M13 7l3 3m0 0l-3 3m3-3H8m0-6H5a2 2 0 00-2 2v10a2 2 0 002 2h3"/>
+                </svg>
               </button>
             </>
           ) : (
             <>
               {pathname !== '/login' && (
                 <Link href="/login"
-                  className="text-sm text-gray-400 hover:text-white px-3 py-1.5 rounded-lg transition-all">
+                  className="text-sm text-gray-400 hover:text-white px-2.5 py-1.5 rounded-lg transition-all">
                   Connexion
                 </Link>
               )}
               {pathname !== '/register' && (
                 <Link href="/register"
-                  className="text-sm text-white px-4 py-1.5 rounded-lg font-semibold transition-all"
-                  style={{ background: 'linear-gradient(135deg, #7c3aed, #06b6d4)', boxShadow: '0 0 16px rgba(124,58,237,0.35)' }}>
+                  className="text-sm text-white px-3.5 py-1.5 rounded-lg font-semibold transition-all"
+                  style={{ background: 'linear-gradient(135deg, #7c3aed, #06b6d4)', boxShadow: '0 0 14px rgba(124,58,237,0.3)' }}>
                   S&apos;inscrire
                 </Link>
               )}
@@ -445,7 +475,7 @@ export default function NavBar() {
           <button
             onClick={() => setMenuOpen((v) => !v)}
             aria-label="Menu"
-            className="p-2 rounded-lg text-gray-400 hover:text-white hover:bg-slate-700 transition-colors"
+            className="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-slate-700 transition-colors"
           >
             {menuOpen ? (
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-5 h-5">
@@ -463,15 +493,16 @@ export default function NavBar() {
       {/* ── Mobile dropdown ── */}
       {menuOpen && (
         <div className="sm:hidden border-t border-slate-700/60 bg-slate-900/98 px-4 pb-4 pt-2 flex flex-col gap-0.5">
-          {/* Accueil */}
           <Link href="/" onClick={() => { setMenuOpen(false); clearSearch(); }}
             className={`text-sm px-3 py-2.5 rounded-lg transition-all flex items-center gap-2.5 ${
               pathname === '/' ? 'text-white bg-white/8' : 'text-gray-300 hover:text-white hover:bg-slate-700'
             }`}>
-            <span>🏠</span><span>Accueil</span>
+            <svg viewBox="0 0 20 20" fill="currentColor" className="w-4 h-4 flex-shrink-0 text-gray-500">
+              <path d="M10.707 2.293a1 1 0 00-1.414 0l-7 7a1 1 0 001.414 1.414L4 10.414V17a1 1 0 001 1h2a1 1 0 001-1v-2a1 1 0 011-1h2a1 1 0 011 1v2a1 1 0 001 1h2a1 1 0 001-1v-6.586l.293.293a1 1 0 001.414-1.414l-7-7z"/>
+            </svg>
+            <span>Accueil</span>
           </Link>
 
-          {/* Collection */}
           {user && (
             <>
               <div className="h-px bg-slate-700/40 my-1.5 mx-1" />
@@ -481,7 +512,7 @@ export default function NavBar() {
                   className={`text-sm px-3 py-2.5 rounded-lg transition-all flex items-center gap-2.5 ${
                     pathname.startsWith(link.href) ? 'text-white bg-white/8' : 'text-gray-300 hover:text-white hover:bg-slate-700'
                   }`}>
-                  <span>{link.icon}</span>
+                  <span className="text-base leading-none">{link.icon}</span>
                   <span className="flex-1">{link.label}</span>
                   {link.badge}
                 </Link>
@@ -489,7 +520,6 @@ export default function NavBar() {
             </>
           )}
 
-          {/* Découverte */}
           <div className="h-px bg-slate-700/40 my-1.5 mx-1" />
           <p className="text-[10px] font-bold uppercase tracking-widest px-3 py-1" style={{ color: '#f59e0b' }}>Découverte</p>
           {discoveryGroup.links.map((link) => (
@@ -497,12 +527,11 @@ export default function NavBar() {
               className={`text-sm px-3 py-2.5 rounded-lg transition-all flex items-center gap-2.5 ${
                 pathname.startsWith(link.href) ? 'text-white bg-white/8' : 'text-gray-300 hover:text-white hover:bg-slate-700'
               }`}>
-              <span>{link.icon}</span>
+              <span className="text-base leading-none">{link.icon}</span>
               <span>{link.label}</span>
             </Link>
           ))}
 
-          {/* Social */}
           {user && (
             <>
               <div className="h-px bg-slate-700/40 my-1.5 mx-1" />
@@ -512,14 +541,13 @@ export default function NavBar() {
                   className={`text-sm px-3 py-2.5 rounded-lg transition-all flex items-center gap-2.5 ${
                     pathname.startsWith(link.href) ? 'text-white bg-white/8' : 'text-gray-300 hover:text-white hover:bg-slate-700'
                   }`}>
-                  <span>{link.icon}</span>
+                  <span className="text-base leading-none">{link.icon}</span>
                   <span>{link.label}</span>
                 </Link>
               ))}
             </>
           )}
 
-          {/* Thème */}
           <div className="h-px bg-slate-700/40 my-1.5 mx-1" />
           <p className="text-[10px] text-gray-600 uppercase tracking-wider px-3 py-1">Thème</p>
           <div className="grid grid-cols-2 gap-1">
@@ -547,17 +575,22 @@ export default function NavBar() {
             })}
           </div>
 
-          {/* Auth */}
           <div className="h-px bg-slate-700/40 my-1.5 mx-1" />
           {user ? (
             <>
               <Link href="/profile" onClick={() => setMenuOpen(false)}
                 className="text-sm text-gray-300 hover:text-white hover:bg-slate-700 px-3 py-2.5 rounded-lg transition-all flex items-center gap-2.5">
-                <span>👤</span><span>@{user.username}</span>
+                <svg viewBox="0 0 20 20" fill="currentColor" className="w-4 h-4 text-gray-500 flex-shrink-0">
+                  <path fillRule="evenodd" d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z" clipRule="evenodd"/>
+                </svg>
+                <span>@{user.username}</span>
               </Link>
               <button onClick={logout}
                 className="text-left text-sm text-red-400 hover:text-white hover:bg-red-900/40 px-3 py-2.5 rounded-lg transition-all flex items-center gap-2.5">
-                <span>🚪</span><span>Déconnexion</span>
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="w-4 h-4 flex-shrink-0">
+                  <path d="M13 7l3 3m0 0l-3 3m3-3H8m0-6H5a2 2 0 00-2 2v10a2 2 0 002 2h3"/>
+                </svg>
+                <span>Déconnexion</span>
               </button>
             </>
           ) : (

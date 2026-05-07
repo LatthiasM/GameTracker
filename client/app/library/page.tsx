@@ -687,6 +687,146 @@ function EditPanel({
   );
 }
 
+// ─── LibraryGrid — vue grille avec stagger anime.js ──────────────────────────
+
+function LibraryGrid({
+  filtered, selectMode, selected, toggleSelect, coverSrc, setEditEntry, removeEntry,
+}: {
+  filtered:     GameEntry[];
+  selectMode:   boolean;
+  selected:     Set<string>;
+  toggleSelect: (id: string) => void;
+  coverSrc:     (url: string | null) => string | null;
+  setEditEntry: (e: GameEntry | null) => void;
+  removeEntry:  (id: string, title: string) => void;
+}) {
+  const gridRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const grid = gridRef.current;
+    if (!grid) return;
+    // Anime uniquement les tuiles pas encore animées (data-animated absent)
+    const tiles = Array.from(grid.querySelectorAll<HTMLElement>('.game-tile-lib, [data-tile]'))
+      .filter((el) => !el.dataset.animated);
+    if (tiles.length === 0) return;
+    tiles.forEach((el) => { el.dataset.animated = '1'; });
+    import('animejs').then(({ animate, stagger }) => {
+      animate(tiles, {
+        opacity : [0, 1],
+        y       : [16, 0],
+        duration: 450,
+        ease    : 'outExpo',
+        delay   : stagger(30),
+      });
+    });
+  }); // tourne à chaque render pour attraper les nouvelles tuiles après filtrage
+
+  return (
+    <div
+      ref={gridRef}
+      className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-3"
+      style={{ overflow: 'visible' }}
+    >
+      {filtered.map((entry) => {
+        const src   = coverSrc(entry.game.coverUrl);
+        const isSel = selected.has(entry.id);
+        return (
+          <div
+            key={entry.id}
+            data-tile="1"
+            style={{ opacity: 0 }}
+            className={`group relative${!selectMode ? ' game-tile-lib' : ''}`}
+          >
+            {selectMode && (
+              <button
+                onClick={() => toggleSelect(entry.id)}
+                className={`absolute top-1 left-1 z-10 w-5 h-5 rounded border-2 flex items-center justify-center transition-colors ${
+                  isSel ? 'bg-blue-500 border-blue-500' : 'border-slate-400 bg-slate-900/80'
+                }`}
+              >
+                {isSel && <span className="text-white text-[10px] font-bold">✓</span>}
+              </button>
+            )}
+            <Link
+              href={`/games/${entry.game.id}`}
+              onClick={(e) => selectMode && e.preventDefault()}
+              className={`block relative aspect-[3/4] bg-slate-800 rounded-xl overflow-hidden transition-all duration-300 ${
+                isSel ? 'ring-2 ring-blue-500' : STATUS_GLOW[entry.status] ?? ''
+              } ${entry.status === 'DROPPED' ? 'grayscale-[0.3]' : ''}`}
+            >
+              {src
+                ? <Image src={src} alt={entry.game.title} fill className="object-cover" sizes="160px" unoptimized />
+                : <div className="w-full h-full flex items-center justify-center text-gray-600 text-2xl">👾</div>
+              }
+              {entry.status === 'FULL_COMPLETED' && (
+                <div className="absolute inset-0 pointer-events-none overflow-hidden rounded-xl">
+                  <div className="shimmer-gold absolute inset-0" />
+                </div>
+              )}
+              {entry.status === 'PLAYING' && (
+                <div className="absolute inset-0 rounded-xl pointer-events-none playing-ring" />
+              )}
+              <div className={`absolute bottom-0 left-0 right-0 ${STATUS_BAR[entry.status] ?? 'bg-slate-600'} text-white text-[8px] font-bold py-1 text-center tracking-wide`}>
+                {STATUS_SHORT[entry.status]}
+              </div>
+              {!selectMode && (
+                <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/80 to-black/30 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col justify-end p-2 gap-2">
+                  <div className="flex flex-col gap-0.5 text-[10px] text-gray-200 leading-tight">
+                    {(entry.ownedPlatform || entry.game.platform) && (
+                      <div className="flex items-center gap-1 truncate">
+                        <span className="text-gray-400">🎮</span>
+                        <span className="truncate">{entry.ownedPlatform || shortPlatforms(entry.game.platform || '').slice(0,2).join(' · ') || '—'}</span>
+                      </div>
+                    )}
+                    {entry.playTime > 0 && (
+                      <div className="flex items-center gap-1">
+                        <span className="text-gray-400">⏱️</span>
+                        <span>{formatMinutes(entry.playTime)}</span>
+                      </div>
+                    )}
+                    {entry.game.gameModes && (
+                      <div className="flex items-center gap-1 truncate">
+                        <span className="text-gray-400">👥</span>
+                        <span className="truncate">{entry.game.gameModes.split(',').slice(0,2).join(' · ')}</span>
+                      </div>
+                    )}
+                  </div>
+                  <button
+                    onClick={(e) => { e.preventDefault(); setEditEntry(entry); }}
+                    className="w-full text-xs font-bold py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white transition-colors"
+                  >
+                    ✏️ Éditer
+                  </button>
+                </div>
+              )}
+              {!selectMode && (
+                <button
+                  onClick={(e) => { e.preventDefault(); removeEntry(entry.id, entry.game.title); }}
+                  title="Retirer de la bibliothèque"
+                  className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-black/70 hover:bg-red-600 text-gray-300 hover:text-white text-[10px] font-bold flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all z-10"
+                >
+                  ✕
+                </button>
+              )}
+              {entry.isFavorite && (
+                <div className="absolute top-1.5 right-1.5 text-yellow-400 text-sm group-hover:opacity-0 transition-opacity">★</div>
+              )}
+              {entry.rating && (
+                <div className={`absolute top-1.5 left-1.5 text-[9px] font-black px-1 py-0.5 rounded ${entry.rating >= 8 ? 'bg-green-600' : entry.rating >= 5 ? 'bg-yellow-600' : 'bg-red-600'} text-white`}>
+                  {entry.rating}
+                </div>
+              )}
+            </Link>
+            <p className="text-[10px] text-gray-400 mt-1 truncate leading-tight" title={entry.game.title}>
+              {entry.game.title}
+            </p>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 // ─── Page principale ──────────────────────────────────────────────────────────
 
 export default function LibraryPage() {
@@ -1416,114 +1556,15 @@ export default function LibraryPage() {
           </div>
         ) : viewMode === 'grid' ? (
           /* ── Vue Grille ── */
-          <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-3" style={{ overflow: 'visible' }}>
-            {filtered.map((entry) => {
-              const src = coverSrc(entry.game.coverUrl);
-              const isSel = selected.has(entry.id);
-              return (
-                <div
-                  key={entry.id}
-                  className={`group relative${!selectMode ? ' game-tile-lib' : ''}`}
-                >
-                  {/* Checkbox en select mode */}
-                  {selectMode && (
-                    <button
-                      onClick={() => toggleSelect(entry.id)}
-                      className={`absolute top-1 left-1 z-10 w-5 h-5 rounded border-2 flex items-center justify-center transition-colors ${
-                        isSel ? 'bg-blue-500 border-blue-500' : 'border-slate-400 bg-slate-900/80'
-                      }`}
-                    >
-                      {isSel && <span className="text-white text-[10px] font-bold">✓</span>}
-                    </button>
-                  )}
-                  <Link
-                    href={`/games/${entry.game.id}`}
-                    onClick={(e) => selectMode && e.preventDefault()}
-                    className={`block relative aspect-[3/4] bg-slate-800 rounded-xl overflow-hidden transition-all duration-300 ${
-                      isSel ? 'ring-2 ring-blue-500' : STATUS_GLOW[entry.status] ?? ''
-                    } ${entry.status === 'DROPPED' ? 'grayscale-[0.3]' : ''}`}
-                  >
-                    {src
-                      ? <Image src={src} alt={entry.game.title} fill className="object-cover" sizes="160px" unoptimized />
-                      : <div className="w-full h-full flex items-center justify-center text-gray-600 text-2xl">👾</div>
-                    }
-
-                    {/* Shimmer doré FULL_COMPLETED */}
-                    {entry.status === 'FULL_COMPLETED' && (
-                      <div className="absolute inset-0 pointer-events-none overflow-hidden rounded-xl">
-                        <div className="shimmer-gold absolute inset-0" />
-                      </div>
-                    )}
-
-                    {/* Pulse ring PLAYING */}
-                    {entry.status === 'PLAYING' && (
-                      <div className="absolute inset-0 rounded-xl pointer-events-none playing-ring" />
-                    )}
-
-                    {/* Barre statut colorée (sans emoji) */}
-                    <div className={`absolute bottom-0 left-0 right-0 ${STATUS_BAR[entry.status] ?? 'bg-slate-600'} text-white text-[8px] font-bold py-1 text-center tracking-wide`}>
-                      {STATUS_SHORT[entry.status]}
-                    </div>
-
-                    {/* ── Overlay hover : infos contextuelles + Éditer ── */}
-                    {!selectMode && (
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/80 to-black/30 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col justify-end p-2 gap-2">
-                        <div className="flex flex-col gap-0.5 text-[10px] text-gray-200 leading-tight">
-                          {(entry.ownedPlatform || entry.game.platform) && (
-                            <div className="flex items-center gap-1 truncate">
-                              <span className="text-gray-400">🎮</span>
-                              <span className="truncate">{entry.ownedPlatform || shortPlatforms(entry.game.platform || '').slice(0,2).join(' · ') || '—'}</span>
-                            </div>
-                          )}
-                          {entry.playTime > 0 && (
-                            <div className="flex items-center gap-1">
-                              <span className="text-gray-400">⏱️</span>
-                              <span>{formatMinutes(entry.playTime)}</span>
-                            </div>
-                          )}
-                          {entry.game.gameModes && (
-                            <div className="flex items-center gap-1 truncate">
-                              <span className="text-gray-400">👥</span>
-                              <span className="truncate">{entry.game.gameModes.split(',').slice(0,2).join(' · ')}</span>
-                            </div>
-                          )}
-                        </div>
-                        <button
-                          onClick={(e) => { e.preventDefault(); setEditEntry(entry); }}
-                          className="w-full text-xs font-bold py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white transition-colors"
-                        >
-                          ✏️ Éditer
-                        </button>
-                      </div>
-                    )}
-
-                    {/* ── Bouton Retirer (icône discret, top-right, hover only) ── */}
-                    {!selectMode && (
-                      <button
-                        onClick={(e) => { e.preventDefault(); removeEntry(entry.id, entry.game.title); }}
-                        title="Retirer de la bibliothèque"
-                        className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-black/70 hover:bg-red-600 text-gray-300 hover:text-white text-[10px] font-bold flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all z-10"
-                      >
-                        ✕
-                      </button>
-                    )}
-
-                    {entry.isFavorite && (
-                      <div className="absolute top-1.5 right-1.5 text-yellow-400 text-sm group-hover:opacity-0 transition-opacity">★</div>
-                    )}
-                    {entry.rating && (
-                      <div className={`absolute top-1.5 left-1.5 text-[9px] font-black px-1 py-0.5 rounded ${entry.rating >= 8 ? 'bg-green-600' : entry.rating >= 5 ? 'bg-yellow-600' : 'bg-red-600'} text-white`}>
-                        {entry.rating}
-                      </div>
-                    )}
-                  </Link>
-                  <p className="text-[10px] text-gray-400 mt-1 truncate leading-tight" title={entry.game.title}>
-                    {entry.game.title}
-                  </p>
-                </div>
-              );
-            })}
-          </div>
+          <LibraryGrid
+            filtered={filtered}
+            selectMode={selectMode}
+            selected={selected}
+            toggleSelect={toggleSelect}
+            coverSrc={coverSrc}
+            setEditEntry={setEditEntry}
+            removeEntry={removeEntry}
+          />
         ) : (
           /* ── Vue Liste ── */
           <div className="flex flex-col gap-2">

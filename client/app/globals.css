@@ -140,6 +140,74 @@ body {
   padding-bottom: 10px;
 }
 
+/* ── Transition.css — keyframes intégrés ────────────────────────────────── */
+/* Source : https://github.com/argyleink/transition.css                      */
+
+/* square hesitate OUT — carré qui se referme depuis l'extérieur */
+@keyframes square-out-hesitate {
+  0%   { clip-path: inset(0 0 0 0); }
+  40%  { clip-path: inset(33% 33% 33% 33%); }
+  100% { clip-path: inset(100% 100% 100% 100%); }
+}
+
+/* square hesitate IN — s'ouvre depuis le centre (reverse) */
+@keyframes square-in-hesitate {
+  0%   { clip-path: inset(100% 100% 100% 100%); }
+  40%  { clip-path: inset(33% 33% 33% 33%); }
+  100% { clip-path: inset(0 0 0 0); }
+}
+
+/* wipe right IN */
+@keyframes wipe-in-right {
+  from { clip-path: inset(0 100% 0 0); }
+  to   { clip-path: inset(0 0 0 0); }
+}
+
+/* wipe left OUT */
+@keyframes wipe-out-left {
+  from { clip-path: inset(0 0 0 0); }
+  to   { clip-path: inset(0 0 0 100%); }
+}
+
+/* circle center IN */
+@keyframes circle-in-center {
+  from { clip-path: circle(0% at 50% 50%); }
+  to   { clip-path: circle(150% at 50% 50%); }
+}
+
+/* ── Classes utilitaires transition.css ─────────────────────────────────── */
+[transition-style="in:square:hesitate"] {
+  animation: 0.75s cubic-bezier(0.22, 1, 0.36, 1) square-in-hesitate both;
+}
+[transition-style="out:square:hesitate"] {
+  animation: 0.6s cubic-bezier(0.25, 1, 0.30, 1) square-out-hesitate both;
+}
+[transition-style="in:wipe:right"] {
+  animation: 0.5s cubic-bezier(0.25, 1, 0.30, 1) wipe-in-right both;
+}
+[transition-style="in:circle:center"] {
+  animation: 0.6s cubic-bezier(0.22, 1, 0.36, 1) circle-in-center both;
+}
+
+/* ── Stagger tiles — entrée progressive pilotée par anime.js ────────────── */
+/* Les tiles partent invisibles ; anime.js les révèle en cascade.            */
+/* Fallback : si le JS prend trop de temps, la transition CSS prend le relais */
+.section-tiles > * {
+  opacity: 0;
+  transform: translateY(18px);
+  transition: opacity 0.4s ease 0.8s, transform 0.4s ease 0.8s;
+}
+/* Une fois animées par JS, anime.js override inline → la transition CSS ne joue plus */
+/* Mais si JS ne tourne jamais (SSR / slow), les tiles apparaissent après 0.8s */
+
+@media (prefers-reduced-motion: reduce) {
+  .section-tiles > * {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+}
+
 /* ── Animations effets statuts cartes ────────────────────────────────────── */
 
 /* Shimmer doré FULL_COMPLETED */

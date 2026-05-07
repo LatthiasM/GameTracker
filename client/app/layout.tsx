@@ -3,6 +3,7 @@ import { Space_Grotesk } from 'next/font/google';
 import './globals.css';
 import NavBar from './NavBar';
 import EasterEggOverlay from './EasterEggOverlay';
+import NavigationProgress from './NavigationProgress';
 import { ToastProvider } from '@/components/ToastProvider';
 
 const spaceGrotesk = Space_Grotesk({
@@ -28,6 +29,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body className={`${spaceGrotesk.className} bg-slate-900 text-white antialiased`}>
         <ToastProvider>
+          <NavigationProgress />
           <NavBar />
           <EasterEggOverlay />
           <main>{children}</main>

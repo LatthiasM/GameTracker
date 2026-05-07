@@ -5,6 +5,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { gamesApi, libraryApi, getUser, shortPlatforms } from '@/lib/api';
+import { useStaggerReveal } from '@/hooks/useStaggerReveal';
 
 // ─── Hook lazy rendering par IntersectionObserver ─────────────────────────────
 // Chaque section n'est rendue que quand elle entre dans le viewport + 250px d'anticipation.
@@ -1051,6 +1052,25 @@ function Section({ title, games, onAdd, addStatuses, badge, showAll = false, sho
 
   useEffect(() => { setVisible(SECTION_INITIAL); }, [games.length]);
 
+  // Stagger reveal : anime les tiles encore invisibles (opacity=0) dès qu'elles sont dans le DOM
+  useEffect(() => {
+    if (!inView || !scrollRef.current) return;
+    // Ne cible que les tiles pas encore animées (opacity inline = 0 ou pas encore settée)
+    const tiles = Array.from(scrollRef.current.querySelectorAll<HTMLElement>('.game-tile, .game-tile-lib'))
+      .filter((el) => !el.dataset.animated);
+    if (tiles.length === 0) return;
+    tiles.forEach((el) => { el.dataset.animated = '1'; });
+    import('animejs').then(({ animate, stagger }) => {
+      animate(tiles, {
+        opacity : [0, 1],
+        y       : [14, 0],
+        duration: 480,
+        ease    : 'outExpo',
+        delay   : stagger(45),
+      });
+    });
+  }); // pas de deps — tourne à chaque render pour attraper les nouvelles tiles
+
   const scroll = (dir: 'left' | 'right') =>
     scrollRef.current?.scrollBy({ left: dir === 'left' ? -620 : 620, behavior: 'smooth' });
 
@@ -1112,7 +1132,7 @@ function Section({ title, games, onAdd, addStatuses, badge, showAll = false, sho
 
       {/* Cartes — lazy : skeleton tant que hors vue, vraies cartes après */}
       {inView ? (
-        <div ref={scrollRef} className={`tile-row flex gap-3 overflow-x-auto ${rowClass} hide-scrollbar`}>
+        <div ref={scrollRef} className={`tile-row flex gap-3 overflow-x-auto ${rowClass} hide-scrollbar section-tiles`}>
           {shown.map((g, idx) => (
             <GameTile key={g.id} game={g} onAdd={onAdd} addStatus={addStatuses[g.id] || ''} showDate={showDate} isHot={idx < hotCount} />
           ))}
@@ -1565,9 +1585,9 @@ export default function Home() {
 
   return (
     <div className="min-h-screen">
-      {/* Barre de recherche + navigation par console — sticky */}
-      <div className="bg-slate-900/95 backdrop-blur border-b border-slate-700/60 px-4 sm:px-6 py-3 sticky top-[57px] z-40">
-        <div className="max-w-5xl mx-auto space-y-3">
+      {/* Barre de recherche + navigation — sticky */}
+      <div className="bg-slate-900/95 backdrop-blur border-b border-slate-700/60 px-4 sm:px-6 py-3 sticky top-[46px] z-40">
+        <div className="max-w-5xl mx-auto space-y-2.5">
           <form onSubmit={(e) => { handleSearch(e); setShowSuggestions(false); }} className="flex gap-2">
             {/* Wrapper pour positionner le dropdown d'autocomplete */}
             <div ref={searchWrapperRef} className="flex-1 relative">
@@ -1581,11 +1601,10 @@ export default function Home() {
                 onKeyDown={(e) => { if (e.key === 'Escape') setShowSuggestions(false); }}
                 autoComplete="off"
               />
-
             </div>
 
             <button type="submit" disabled={searchLoading}
-              className="px-5 py-2.5 disabled:opacity-50 text-white font-bold rounded-xl transition-all text-sm"
+              className="px-5 py-2.5 disabled:opacity-50 text-white font-bold rounded-xl transition-all text-sm flex-shrink-0"
               style={{ background: 'linear-gradient(135deg,#7c3aed,#06b6d4)', boxShadow: '0 0 14px rgba(124,58,237,0.3)' }}>
               {searchLoading ? '…' : '🔍'}
             </button>
@@ -1600,7 +1619,7 @@ export default function Home() {
                   setShowSuggestions(false);
                   try { sessionStorage.removeItem('search_query'); sessionStorage.removeItem('search_results'); } catch { /* ignore */ }
                 }}
-                className="px-3 py-2 bg-slate-700 hover:bg-slate-600 text-gray-300 rounded-xl transition-colors text-sm"
+                className="px-3 py-2 bg-slate-700 hover:bg-slate-600 text-gray-300 rounded-xl transition-colors text-sm flex-shrink-0"
               >
                 ✕
               </button>
@@ -1609,28 +1628,60 @@ export default function Home() {
 
           <div className="flex items-center gap-2 flex-wrap">
             <PlatformBar selectedIds={selectedPlatformIds} onSelect={handlePlatformChange} />
-            {searchResults !== null && (
-              <div className="flex items-center gap-1 ml-auto">
-                <span className="text-[10px] text-gray-600 uppercase tracking-wider select-none mr-1">Trier</span>
-                {([
-                  { key: 'relevance', label: 'Pertinence' },
-                  { key: 'newest',    label: '↓ Récent'   },
-                  { key: 'oldest',    label: '↑ Ancien'   },
-                ] as { key: SortKey; label: string }[]).map((opt) => (
-                  <button
-                    key={opt.key}
-                    onClick={() => setSortBy(opt.key)}
-                    className={`text-xs px-2.5 py-1 rounded-lg font-medium transition-all border ${
-                      sortBy === opt.key
-                        ? 'bg-slate-600 border-slate-500 text-white'
-                        : 'text-gray-500 hover:text-white hover:bg-slate-700 border-slate-700'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-            )}
+
+            {/* Boutons ancre + tri — toujours à droite */}
+            <div className="ml-auto flex items-center gap-1">
+              {/* Zone Rétro */}
+              <button
+                type="button"
+                onClick={() => document.getElementById('section-retro')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium transition-all text-amber-400/70 hover:text-amber-300 hover:bg-amber-500/10 border border-transparent hover:border-amber-500/20"
+                title="Aller à la Zone Rétro"
+              >
+                <svg viewBox="0 0 20 20" fill="currentColor" className="w-3.5 h-3.5 flex-shrink-0">
+                  <path d="M11 3a1 1 0 10-2 0v1a1 1 0 102 0V3zM6.293 5.293a1 1 0 011.414 0l.7.7a1 1 0 01-1.414 1.414l-.7-.7a1 1 0 010-1.414zM13.707 5.293a1 1 0 010 1.414l-.7.7a1 1 0 01-1.414-1.414l.7-.7a1 1 0 011.414 0zM17 9a1 1 0 100 2h-1a1 1 0 100-2h1zM5 9a1 1 0 100 2H4a1 1 0 100-2h1zM6.586 13.293a1 1 0 00-1.414 1.414l.7.7a1 1 0 001.414-1.414l-.7-.7zM14.114 14.007a1 1 0 01-1.414-1.414l.7-.7a1 1 0 011.414 1.414l-.7.7zM10 14a1 1 0 100 2 1 1 0 000-2zM6 10a4 4 0 118 0 4 4 0 01-8 0z"/>
+                </svg>
+                <span className="hidden sm:inline">Zone Rétro</span>
+              </button>
+
+              {/* Haut de page */}
+              <button
+                type="button"
+                onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+                className="flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium transition-all text-gray-500 hover:text-white hover:bg-white/5 border border-transparent hover:border-white/10"
+                title="Remonter en haut"
+              >
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="w-3.5 h-3.5">
+                  <path d="M10 15V5M5 10l5-5 5 5"/>
+                </svg>
+                <span className="hidden md:inline">Haut</span>
+              </button>
+
+              {/* Séparateur + tri (visible uniquement si résultats de recherche) */}
+              {searchResults !== null && (
+                <>
+                  <span className="w-px h-3.5 bg-slate-700/80 mx-1" />
+                  <span className="text-[10px] text-gray-600 uppercase tracking-wider select-none">Trier</span>
+                  {([
+                    { key: 'relevance', label: 'Pertinence' },
+                    { key: 'newest',    label: '↓ Récent'   },
+                    { key: 'oldest',    label: '↑ Ancien'   },
+                  ] as { key: SortKey; label: string }[]).map((opt) => (
+                    <button
+                      key={opt.key}
+                      onClick={() => setSortBy(opt.key)}
+                      className={`text-xs px-2.5 py-1 rounded-lg font-medium transition-all border ${
+                        sortBy === opt.key
+                          ? 'bg-slate-600 border-slate-500 text-white'
+                          : 'text-gray-500 hover:text-white hover:bg-slate-700 border-slate-700'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </>
+              )}
+            </div>
           </div>
         </div>
       </div>
